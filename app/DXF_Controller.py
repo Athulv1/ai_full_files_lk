@@ -9511,14 +9511,14 @@ class DXF_Controller:
                     print("\n[DEBUG] Detected Internal Corners on the Right Wall:")
                     for corner in internal_corners_on_right_wall:
                         print(f"  - Corner at: {corner['point']}, Angle In: {corner['angle_in']:.1f}°, Angle Out: {corner['angle_out']:.1f}°")
-                # self.draw_corner_dummy_boxes(doc, internal_corners_on_right_wall, layer_name="DEBUG_INTERNAL_CORNERS", draw_visual=draw_debug)
+                self.draw_corner_dummy_boxes(doc, internal_corners_on_right_wall, layer_name="DEBUG_INTERNAL_CORNERS", draw_visual=draw_debug)
 
             if internal_corners_on_left_wall:
                 if draw_debug:
                     print("\n[DEBUG] Detected Internal Corners on the Left Wall:")
                     for corner in internal_corners_on_left_wall:
                         print(f"  - Corner at: {corner['point']}, Angle In: {corner['angle_in']:.1f}°, Angle Out: {corner['angle_out']:.1f}°")
-                # self.draw_corner_dummy_boxes(doc, internal_corners_on_left_wall, layer_name="DEBUG_INTERNAL_CORNERS", draw_visual=draw_debug)
+                self.draw_corner_dummy_boxes(doc, internal_corners_on_left_wall, layer_name="DEBUG_INTERNAL_CORNERS", draw_visual=draw_debug)
 
             # 3. Now, get the CORRECTED wall data by passing the corners you just found.
             right_wall_data = self.get_retail_wall_data(doc, side='right', internal_corners=internal_corners_on_right_wall)
@@ -9526,9 +9526,32 @@ class DXF_Controller:
         
             if draw_debug:
                 print("\n--- [DEBUG] Right Wall Data ---")
-                print(json.dumps(right_wall_data, indent=4))
+                print(json.dumps(right_wall_data, indent=4, default=str))
                 print("\n--- [DEBUG] Left Wall Data ---")
-                print(json.dumps(left_wall_data, indent=4))
+                print(json.dumps(left_wall_data, indent=4, default=str))
+
+            
+            # 4. Detect Bulges
+            right_bulge_details = self.detect_small_bulge_patterns(right_wall_data["segments"], side='right')
+            left_bulge_details = self.detect_small_bulge_patterns(left_wall_data["segments"], side='left')
+
+            # 5. VISUALIZE
+            # (Pass only the doc, the segments, and the details list)
+            if draw_debug:
+                self.draw_detected_bulges(doc, right_wall_data["segments"], right_bulge_details)
+                self.draw_detected_bulges(doc, left_wall_data["segments"], left_bulge_details)
+
+            
+            # 6. STRAIGHTEN WALLS (*** NEW STEP ***)
+            right_wall_data = self.straighten_wall_segments(right_wall_data, right_bulge_details, side='right')
+            left_wall_data = self.straighten_wall_segments(left_wall_data, left_bulge_details, side='left')
+            # END OF NEW STEP
+
+
+            # # 7. VISUALIZE THE STRAIGHTENING (New Step)
+            if draw_debug:
+                self.draw_straightened_wall_segments(doc, right_wall_data)
+                self.draw_straightened_wall_segments(doc, left_wall_data)
 
             # --- NEW: APPLY 400mm FACADE INSET TRIM ---
             print("\n--- Applying 400mm Facade Inset Trim ---")
@@ -9537,15 +9560,9 @@ class DXF_Controller:
             left_wall_data = self._trim_facade_segment(left_wall_data, FACADE_INSET_MM)
             # --- END OF NEW LOGIC ---
 
-            if draw_debug:
-                #  this print statement to reflect the change
-                print("\n--- [DEBUG] Right Wall Data (After Trim) ---")
-                print(json.dumps(right_wall_data, indent=4))
-                #  this print statement to reflect the change
-                print("\n--- [DEBUG] Left Wall Data (After Trim) ---")
-                print(json.dumps(left_wall_data, indent=4))
+            
 
-            # 4. The rest of the planning logic now uses the CORRECTED data.
+            # 8. The rest of the planning logic now uses the CORRECTED data.
             left_wall_length = left_wall_data["total_length"]
             right_wall_length = right_wall_data["total_length"]
             total_retail_wall_length = left_wall_length + right_wall_length
@@ -9593,14 +9610,14 @@ class DXF_Controller:
             if draw_debug:
                 #  this print statement to reflect the change
                 print("\n--- [DEBUG] Right Wall Data (After Trim) ---")
-                print(json.dumps(right_wall_data, indent=4))
+                print(json.dumps(right_wall_data, indent=4, default=str))
                 #  this print statement to reflect the change
                 print("\n--- [DEBUG] Left Wall Data (After Trim) ---")
-                print(json.dumps(left_wall_data, indent=4))
+                print(json.dumps(left_wall_data, indent=4, default=str))
         
             #---RASHEEQUE MODIFICATION---ENDS---
 
-            # 5. Generate and execute the placement plan.
+            # 9. Generate and execute the placement plan.
             display_calcs = self.display_count_calc(doc, floor_area=0, wall_length=total_retail_wall_length, display_count=0) 
             
             # print("\n maximum floor capacity for floor ", display_calcs)
@@ -9613,6 +9630,45 @@ class DXF_Controller:
 
             print("\nRemaining wall fixtures after wall plan generation: ", remaining_wall_fixtures)
             self.place_fixtures_from_plan(placement_dict, doc)
+
+            #----RASHEEQUE----MODIFICATION START--24-11-2025--
+            # =========================================================
+            # 3. NEW: CALCULATE REMAINING WALL SEGMENTS
+            # =========================================================
+            
+            remaining_segments_data = self.analyze_remaining_wall_gaps(
+                doc, 
+                wall_segments_data=all_wall_segments, 
+                draw=draw_debug  # Will draw yellow lines on "DEBUG_REMAINING_GAPS"
+            )
+            
+            # Store this on the doc so you can access it later if needed
+            doc.remaining_wall_segments = remaining_segments_data
+
+            # =========================================================
+            # 4. NEW: FILTER FOR CORNER SEGMENTS
+            # =========================================================
+            
+            # Combine the corners we detected earlier in the function
+            all_internal_corners = internal_corners_on_right_wall + internal_corners_on_left_wall
+            
+            corner_gaps = self.filter_remaining_segments_near_corners(
+                remaining_segments_data,
+                all_internal_corners,
+                threshold=1010.0 # Look for gaps starting within 251mm of the corner
+            )
+            
+            # Optional: Draw ONLY the corner gaps to verify
+            # if draw_debug and corner_gaps:
+            if corner_gaps:
+                self.draw_remaining_wall_gaps(
+                    doc, 
+                    corner_gaps, 
+                    depth=250.0, 
+                    layer_name="REMAINING_CORNER_GAPS" # Different layer color
+                )
+            #----RASHEEQUE----MODIFICATION END--24-11-2025--
+            
             
             if draw_debug:
                 self.draw_perimeter_paths_for_validation(doc)
@@ -9739,7 +9795,7 @@ class DXF_Controller:
 
             #----RASHEEQUE MODIFICATION START----
             # Skip segments that are too short to begin with
-            if p1.distance(p2) < 50:
+            if p1.distance(p2) < 5:
                 continue
             #----RASHEEQUE MODIFICATION START----
             
@@ -9782,7 +9838,7 @@ class DXF_Controller:
             #----RASHEEQUE MODIFICATION START----
             # Calculate the final, adjusted length
             final_segment_length = p1.distance(p2)
-            if final_segment_length < 50: # Check length again after adjustments
+            if final_segment_length < 5: # Check length again after adjustments
                 continue
             #----RASHEEQUE MODIFICATION START----
                 
@@ -9802,6 +9858,412 @@ class DXF_Controller:
             "total_length": total_length,
             "segments": segments_data
         }
+
+
+#------RASHEEQUE 22-11-2025---INTEGRATION ADDED FUNCTION END----------------------------------------------------------------------------
+    def detect_small_bulge_patterns(self, segments_data: dict, side: str, max_bulge_depth: float = 900.0, max_bulge_face: float = 1500.0, small_col_threshold: float = 150.0) -> List[Dict]:
+        """
+        [UPDATED] Analyzes wall segments to find columns/jogs.
+        1. Filters out Niches (wrong turn direction).
+        2. Filters out Room Corners (main walls not parallel).
+        """
+        print(f"\n--- 🐫 Detecting Patterns on {side.upper()} Wall ---")
+        
+        try:
+            # Ensure keys are sorted integers
+            sorted_ids = sorted([int(k) for k in segments_data.keys()])
+        except ValueError:
+            return []
+
+        detected_patterns = []
+        i = 0
+        
+        while i < len(sorted_ids):
+            if i >= len(sorted_ids) - 1: break
+
+            id1 = sorted_ids[i]     # Potential Side 1
+            id2 = sorted_ids[i+1]   # Potential Face
+
+            seg1 = segments_data[id1]
+            seg2 = segments_data[id2]
+            
+            # --- CHECK 1: TURN DIRECTION (Filter Niches) ---
+            # We check the turn from the PREVIOUS segment to ensure we are entering a column (jutting in)
+            # not a niche (jutting out) or a flat wall.
+            prev_id = id1 - 1
+            is_valid_entry_turn = False
+            
+            if prev_id in segments_data:
+                seg_prev = segments_data[prev_id]
+                angle_diff = (seg1['angle'] - seg_prev['angle'] + 180) % 360 - 180
+                
+                # Left Wall (CCW): Column Start = Right Turn (-90)
+                if side == 'left' and -135 < angle_diff < -45: is_valid_entry_turn = True
+                # Right Wall (CW): Column Start = Left Turn (+90)
+                elif side == 'right' and 45 < angle_diff < 135: is_valid_entry_turn = True
+            else:
+                # If no previous segment (start of wall), we rely on geometry checks below.
+                # Usually, a column won't be the very first segment unless the wall is split.
+                is_valid_entry_turn = True 
+
+            # --- CHECK 2: U-SHAPE (Column) ---
+            if i < len(sorted_ids) - 2:
+                id3 = sorted_ids[i+2]
+                seg3 = segments_data[id3]
+
+                # A. Check Dimensions
+                is_side_1_short = seg1['length'] <= max_bulge_depth
+                is_face_short   = seg2['length'] <= max_bulge_face
+                is_side_2_short = seg3['length'] <= max_bulge_depth
+                
+                # B. Check Geometry: Side 1 and Side 2 should be roughly Parallel (opposite directions)
+                # Angle diff should be ~180
+                sides_parallel = 135 < abs(seg1['angle'] - seg3['angle']) < 225
+
+                if is_side_1_short and is_face_short and is_side_2_short and sides_parallel and is_valid_entry_turn:
+                    # Classify Size
+                    avg_depth = (seg1['length'] + seg3['length']) / 2
+                    if avg_depth < small_col_threshold:
+                        u_type = 'U_SMALL'
+                        label = "Small Column"
+                    else:
+                        u_type = 'U_LARGE'
+                        label = "Large Column"
+
+                    print(f"  -> 🛑 Found {u_type} ({label}): Segments {id1}, {id2}, {id3}")
+                    detected_patterns.append({'type': u_type, 'ids': [id1, id2, id3]})
+                    i += 3 
+                    continue
+
+            # --- CHECK 3: L-SHAPE (Jog) ---
+            # A jog is valid ONLY if the wall BEFORE it and the wall AFTER it (the Face) are Parallel.
+            # If they are Perpendicular, it's a ROOM CORNER.
+            
+            is_jog_depth = seg1['length'] <= 750.0
+            is_jog_face  = seg2['length'] <= 900.0
+            
+            if is_jog_depth and is_jog_face and is_valid_entry_turn:
+                if prev_id in segments_data:
+                    seg_prev = segments_data[prev_id]
+                    
+                    # Check alignment: Prev Wall vs Face Wall
+                    # They should be Parallel (0 deg diff) for a Jog.
+                    # They will be Perpendicular (90 deg diff) for a Corner.
+                    
+                    main_walls_angle_diff = abs(seg_prev['angle'] - seg2['angle'])
+                    if main_walls_angle_diff > 180: main_walls_angle_diff = 360 - main_walls_angle_diff
+                    
+                    if main_walls_angle_diff < 45: # Parallel-ish
+                        print(f"  -> 🛑 Found L-SHAPE (Jog): Segments {id1}, {id2}")
+                        detected_patterns.append({'type': 'L', 'ids': [id1, id2]})
+                        i += 2 
+                        continue
+                    else:
+                        # print(f"  -> Ignored Corner at {id1}: Walls are perpendicular ({main_walls_angle_diff:.0f}°).")
+                        pass
+                else:
+                    # If no previous segment (Start of Path), it's almost certainly a Room Corner or Facade start.
+                    # Safest to ignore it to prevent the "Left Wall Placement" bug.
+                    pass
+
+            i += 1
+
+        return detected_patterns
+
+        
+    
+    # --- UPDATED: Visualize Bulges (Handles U_SMALL and U_LARGE) ---
+    def draw_detected_bulges(self, doc, wall_segments_data: dict, bulge_details: List[Dict]):
+        """
+        [UPDATED] Visualizes bulges with specific colors:
+        - U_SMALL (Small Col) = GREEN (Layer: DEBUG_BULGE_SMALL)
+        - U_LARGE (Large Col) = CYAN  (Layer: DEBUG_BULGE_LARGE)
+        - L (Jog)             = YELLOW (Layer: DEBUG_BULGE_JOG)
+        """
+        print(f"\n--- 🎨 Visualizing {len(bulge_details)} Detected Bulge Patterns ---")
+        
+        if not bulge_details:
+            return
+
+        # Define Layers
+        layer_u_small = "DEBUG_BULGE_SMALL"
+        layer_u_large = "DEBUG_BULGE_LARGE"
+        layer_l_jog   = "DEBUG_BULGE_JOG"
+
+        # Create layers if they don't exist
+        if layer_u_small not in doc.doc.layers: doc.doc.layers.add(name=layer_u_small, color=3) # Green
+        if layer_u_large not in doc.doc.layers: doc.doc.layers.add(name=layer_u_large, color=4) # Cyan
+        if layer_l_jog   not in doc.doc.layers: doc.doc.layers.add(name=layer_l_jog,   color=2) # Yellow
+
+        count_us = 0
+        count_ul = 0
+        count_l  = 0
+
+        for bulge in bulge_details:
+            b_type = bulge['type']
+            ids = bulge['ids']
+            
+            # Determine style based on type
+            if b_type == 'U_SMALL':
+                layer = layer_u_small
+                label_text = "COL-S"
+                count_us += 1
+            elif b_type == 'U_LARGE':
+                layer = layer_u_large
+                label_text = "COL-L"
+                count_ul += 1
+            else: # L
+                layer = layer_l_jog
+                label_text = "JOG"
+                count_l += 1
+            
+            # Collect points to draw a continuous polyline
+            points = []
+            for seg_id in ids:
+                # Handle key lookup (int vs string keys)
+                seg = wall_segments_data.get(seg_id) or wall_segments_data.get(str(seg_id))
+                if not seg: continue
+                
+                coords = seg.get("segment") # (x1, y1, x2, y2)
+                p1 = (coords[0], coords[1])
+                p2 = (coords[2], coords[3])
+                
+                if not points:
+                    points.append(p1)
+                points.append(p2)
+            
+            if len(points) < 2: continue
+
+            # Draw thick polyline
+            doc.msp.add_lwpolyline(
+                points,
+                dxfattribs={
+                    "layer": layer,
+                    "lineweight": 50 # Thick line for visibility
+                }
+            )
+            
+            # Add a Text Label at the visual center of the bulge
+            avg_x = sum(p[0] for p in points) / len(points)
+            avg_y = sum(p[1] for p in points) / len(points)
+            
+            doc.msp.add_mtext(
+                label_text,
+                dxfattribs={
+                    'char_height': 150,
+                    'insert': (avg_x, avg_y),
+                    'layer': layer,
+                    'color': 7, # White text
+                    'attachment_point': 5 # Middle Center
+                }
+            )
+            
+        print(f"  -> Drawn: {count_us} Small Cols (Green), {count_ul} Large Cols (Cyan), {count_l} Jogs (Yellow).")
+
+    def straighten_wall_segments(self, wall_data: dict, bulge_details: List[Dict], side: str) -> dict:
+        """
+        [UPDATED - ROBUST] Straightens walls over columns.
+        - Includes sanity checks to prevent infinite intersection coordinates.
+        - Enforces Bottom-to-Top direction (Start < End).
+        """
+        print(f"\n--- 📏 Straightening Wall Segments on {side.upper()} side ---")
+        
+        segments = wall_data["segments"]
+        if not segments: return wall_data
+            
+        sorted_ids = sorted([int(k) for k in segments.keys()])
+        
+        replacements = {}
+        ids_to_remove = set()
+        count_straightened = 0
+
+        # Define a maximum allowed shift to prevent shooting off to infinity
+        MAX_SHIFT_TOLERANCE = 3000.0  # 3 meters
+
+        for bulge in bulge_details:
+            if bulge['type'] == 'U_SMALL':
+                col_ids = sorted(bulge['ids'])
+                s1, f, s2 = col_ids[0], col_ids[1], col_ids[2]
+                
+                p = s1 - 1
+                n = s2 + 1
+                
+                if p in segments and n in segments:
+                    group_ids = {p, s1, f, s2, n}
+                    if not group_ids.isdisjoint(ids_to_remove): continue 
+
+                    print(f"  -> 🔍 STRAIGHTENING GROUP: Prev[{p}] -> Col[{s1}-{f}-{s2}] -> Next[{n}]")
+
+                    # --- 1. Define Geometry ---
+                    face_seg = segments[f]["segment"]
+                    p_face_start = Vec2(face_seg[0], face_seg[1])
+                    p_face_end = Vec2(face_seg[2], face_seg[3])
+                    
+                    prev_seg = segments[p]["segment"]
+                    p_prev_start = Vec2(prev_seg[0], prev_seg[1]) 
+                    p_prev_end = Vec2(prev_seg[2], prev_seg[3])   
+                    
+                    next_seg = segments[n]["segment"]
+                    p_next_start = Vec2(next_seg[0], next_seg[1])
+                    p_next_end = Vec2(next_seg[2], next_seg[3])   
+                    
+                    # --- 2. Calculate Intersection with SANITY CHECK ---
+                    def get_safe_intersection(line_p1, line_p2, other_p1, other_p2, ref_point):
+                        x1, y1, x2, y2 = line_p1.x, line_p1.y, line_p2.x, line_p2.y
+                        x3, y3, x4, y4 = other_p1.x, other_p1.y, other_p2.x, other_p2.y
+                        
+                        denom = (y4 - y3) * (x2 - x1) - (x4 - x3) * (y2 - y1)
+                        
+                        # Check 1: Is denom too close to zero? (Parallel)
+                        if abs(denom) < 1e-9: 
+                            return None 
+                        
+                        ua = ((x4 - x3) * (y1 - y3) - (y4 - y3) * (x1 - x3)) / denom
+                        intersect_pt = Vec2(x1 + ua * (x2 - x1), y1 + ua * (y2 - y1))
+                        
+                        # Check 2: Is the point wildly far away? (Geometric Explosion)
+                        if intersect_pt.distance(ref_point) > MAX_SHIFT_TOLERANCE:
+                            print(f"    -> ⚠️ Intersection rejected (Too far: {intersect_pt.distance(ref_point):.0f}mm). Using projection.")
+                            return None
+                            
+                        return intersect_pt
+
+                    # Try to intersect Face Line with the lines of the outer neighbors
+                    # We use the original outer points (p_prev_start, p_next_end) as reference for the distance check
+                    new_start = get_safe_intersection(p_face_start, p_face_end, p_prev_start, p_prev_end, p_prev_start)
+                    new_end = get_safe_intersection(p_face_start, p_face_end, p_next_start, p_next_end, p_next_end)
+                    
+                    # --- 3. FALLBACK: Projection (If Parallel or Unsafe) ---
+                    if new_start is None:
+                        new_start = self._project_point_onto_infinite_line(p_prev_start, p_face_start, p_face_end)
+                    
+                    if new_end is None:
+                        new_end = self._project_point_onto_infinite_line(p_next_end, p_face_start, p_face_end)
+
+                    # --- 4. DIRECTION ENFORCEMENT ---
+                    if side == 'left':
+                        # Left Wall: Top-to-Bottom (Start Y > End Y)
+                        if new_start.y < new_end.y:
+                             new_start, new_end = new_end, new_start
+                    elif side == 'right':
+                        # Right Wall: Bottom-to-Top (Start Y < End Y)
+                        if new_start.y > new_end.y:
+                            new_start, new_end = new_end, new_start
+
+                    new_length = new_start.distance(new_end)
+
+                    # --- 5. Create New Segment ---
+                    new_segment_data = {
+                        "segment": (new_start.x, new_start.y, new_end.x, new_end.y),
+                        "start": new_start,
+                        "end": new_end,
+                        "length": new_length,
+                        "angle": segments[f]["angle"],
+                        "layer_name": segments[f].get("layer_name", "Standard-Wall-Fixture-Layer"),
+                        "placement": [],
+                        "is_straightened": True,
+                        "side": side
+                    }
+
+                    replacements[p] = new_segment_data
+                    ids_to_remove.update(group_ids)
+                    count_straightened += 1
+
+        if count_straightened == 0:
+            return wall_data
+
+        # --- 6. Rebuild Dictionary ---
+        new_segments_dict = {}
+        new_index = 0
+        i = 0
+        
+        while i < len(sorted_ids):
+            original_id = sorted_ids[i]
+            if original_id in replacements:
+                new_segments_dict[new_index] = replacements[original_id]
+                new_index += 1
+                while i < len(sorted_ids) and sorted_ids[i] in ids_to_remove: i += 1
+            elif original_id not in ids_to_remove:
+                new_segments_dict[new_index] = segments[original_id]
+                new_index += 1
+                i += 1
+            else:
+                i += 1
+
+        wall_data["segments"] = new_segments_dict
+        wall_data["total_length"] = sum(s["length"] for s in new_segments_dict.values())
+        
+        print(f"  -> ✅ Replaced {count_straightened} column groups.")
+        return wall_data
+
+    def _project_point_onto_infinite_line(self, point: Vec2, line_p1: Vec2, line_p2: Vec2) -> Vec2:
+        """Helper to project a point onto the infinite line passing through p1 and p2."""
+        line_vec = line_p2 - line_p1
+        if line_vec.magnitude == 0: return line_p1
+        
+        line_dir = line_vec.normalize()
+        v = point - line_p1
+        d = v.dot(line_dir)
+        
+        return line_p1 + line_dir * d
+
+    def draw_straightened_wall_segments(self, doc, wall_data: dict):
+        """
+        [DEBUG] Visualizes ONLY the segments that were straightened.
+        Draws them in Magenta on layer 'DEBUG_STRAIGHTENED_WALL'.
+        """
+        print("\n--- 🎨 Visualizing Straightened Wall Segments ---")
+        
+        layer_name = "DEBUG_STRAIGHTENED_WALL"
+        # Create layer if missing (Color 6 = Magenta)
+        if layer_name not in doc.doc.layers:
+            doc.doc.layers.add(name=layer_name, color=6) 
+
+        count = 0
+        # Iterate through the segments to find the tag
+        for seg_id, seg_data in wall_data.get("segments", {}).items():
+            if seg_data.get("is_straightened"):
+                # --- THIS IS THE FIX ---
+                # The data is stored as 'start' and 'end' Vec2 objects, not in a "segment" tuple.
+                p1_vec = seg_data.get("start")
+                p2_vec = seg_data.get("end")
+
+                if not p1_vec or not p2_vec:
+                    continue # Skip if geometry is missing
+
+                p1 = (p1_vec.x, p1_vec.y)
+                p2 = (p2_vec.x, p2_vec.y)
+                # --- END OF FIX ---
+                
+                # Draw thick line
+                doc.msp.add_lwpolyline(
+                    [p1, p2],
+                    dxfattribs={
+                        "layer": layer_name,
+                        "lineweight": 70, # Very thick (0.70mm)
+                        "color": 6
+                    }
+                )
+                
+                # Add Label
+                mid_x = (p1[0] + p2[0]) / 2
+                mid_y = (p1[1] + p2[1]) / 2
+                doc.msp.add_mtext(
+                    "STRAIGHTENED",
+                    dxfattribs={
+                        'char_height': 150,
+                        'insert': (mid_x, mid_y),
+                        'layer': layer_name,
+                        'color': 6,
+                        'attachment_point': 5 # Middle Center
+                    }
+                )
+                count += 1
+        
+        print(f"  -> Drawn {count} straightened segments on layer '{layer_name}'.")
+
+
+#------RASHEEQUE 22-11-2025---INTEGRATION ADDED FUNCTION END----------------------------------------------------------------------------
 
 #-------RASHEEQUE ADDED A FUNCTION------------------------------------------------------------------------------
     def _trim_facade_segment(self, wall_data: dict, trim_amount_mm: float = 200.0) -> dict:
@@ -9934,50 +10396,55 @@ class DXF_Controller:
         
     def draw_corner_dummy_boxes(self, doc, corners: list, size: float = 250.0, layer_name: str = "CORNER_DUMMY_BOX", draw_visual: bool = True):
         """
-        [MODIFIED] Calculates a square box for an internal corner and registers it as an obstacle.
-        Optionally draws the box on a specified layer for debugging.
+        [MODIFIED] Calculates a box aligned with the wall angles for an internal corner 
+        and registers it as an obstacle.
         """
         if not corners:
             return
 
         if draw_visual:
-            print(f"\n--- 🎨 Drawing and Registering {len(corners)} Dummy Boxes ---")
+            print(f"--- 🎨 Drawing and Registering {len(corners)} Dummy Boxes ---")
             if layer_name not in doc.doc.layers:
-                doc.doc.layers.add(name=layer_name, color=1) # Red
+                doc.doc.layers.add(name=layer_name, color=3) # GREEN
         else:
-            print(f"\n--- 🚧 Registering {len(corners)} Internal Corner Obstacles (no drawing) ---")
+            print(f"--- 🛡️ Registering {len(corners)} Dummy Boxes (Hidden) ---")
 
         for corner_data in corners:
-            import math
+            # Use vector math to align the box with the walls
             p_corner = Vec2(corner_data['point'])
+            
+            # Vector pointing BACK along the incoming wall
             v_in = Vec2.from_angle(math.radians(corner_data['angle_in'] + 180))
+            
+            # Vector pointing FORWARD along the outgoing wall
             v_out = Vec2.from_angle(math.radians(corner_data['angle_out']))
             
-            # Define the points of the box
+            # Define the points of the box (Parallelogram aligned with walls)
+            # p_corner is the vertex
             p1 = p_corner + v_in.normalize() * size
             p2 = p_corner + v_out.normalize() * size
             p3 = p_corner + v_in.normalize() * size + v_out.normalize() * size
+            
             points = [p_corner, p1, p3, p2]
             
-            # Optionally draw the box
-            if draw_visual:
-                self.msp.add_lwpolyline(
-                    points,
-                    close=True,
-                    dxfattribs={"layer": layer_name}
-                )
-
-            # Always register the box as an obstacle
+            # Register as obstacle (bbox tuple of the shape)
             min_x = min(p.x for p in points)
             min_y = min(p.y for p in points)
             max_x = max(p.x for p in points)
             max_y = max(p.y for p in points)
-            bbox = (min_x, min_y, max_x, max_y)
             
-            doc.placed_bboxes.append(bbox)
+            bbox_tuple = (min_x, min_y, max_x, max_y)
+            doc.placed_bboxes.append(bbox_tuple)
             
             if draw_visual:
-                print(f"  -> Drew dummy box and registered obstacle at ({p_corner.x:.0f}, {p_corner.y:.0f})")
+                # Convert Vec2 to tuples for ezdxf
+                points_tuples = [(p.x, p.y) for p in points]
+                
+                doc.msp.add_lwpolyline(
+                    points_tuples, 
+                    close=True, 
+                    dxfattribs={"layer": layer_name, "lineweight": 30}
+                )
 
     # touched
     def _get_perimeter_path_from_facade_left_start(self):
@@ -10049,7 +10516,7 @@ class DXF_Controller:
         for i in range(len(reordered)):
             p1_coords = reordered[i]
             p2_coords = reordered[(i + 1) % len(reordered)]
-            if Vec2(p1_coords).distance(Vec2(p2_coords)) > 100:
+            if Vec2(p1_coords).distance(Vec2(p2_coords)) > 10:
                 perimeter_path.append((p1_coords, p2_coords))
         
         return perimeter_path
@@ -10120,7 +10587,7 @@ class DXF_Controller:
         for i in range(len(reordered)):
             p1_coords = reordered[i]
             p2_coords = reordered[(i + 1) % len(reordered)]
-            if Vec2(p1_coords).distance(Vec2(p2_coords)) > 100:
+            if Vec2(p1_coords).distance(Vec2(p2_coords)) > 10:
                 perimeter_path.append((p1_coords, p2_coords))
         
         return perimeter_path
@@ -10728,66 +11195,97 @@ class DXF_Controller:
             segment_plan_found = False
             mirror_count = n - 1  # Initialize mirror_count here, outside the loop
             
+            #----RASHEEQUE----MODIFICATION START--24-11-2025--
             while n > 0:
                 # Determine if a starting mirror is needed based on the previous segment
-                needs_starting_mirror = last_segment_ended_with in ['LF', 'MF']
+                needs_starting_mirror = (last_segment_ended_with in ['LF', 'MF'])
                 starting_mirror_len = M_LEN if needs_starting_mirror else 0
                 
-
-                # --- Phase 1: Try swapping Large to Medium fixtures with current mirror count ---
                 print(f"\n       -> 💡 PHASE 1: Trying fixture swaps with {mirror_count} mirrors")
                 print(f"          Segment length: {segment_length:.0f}mm")
                 
                 phase1_success = False
-                for swaps in range(n + 1):
-                    num_lf, num_mf = n - swaps, swaps
-                    
-                    # Calculate if starting mirror is needed
-                    needs_starting_mirror = (last_segment_ended_with in ['LF', 'MF'])
-                    starting_mirror_len = M_LEN if needs_starting_mirror else 0
-                    
-                    total_length = (num_lf * LF_LEN) + (num_mf * MF_LEN) + (mirror_count * M_LEN) + starting_mirror_len
-                    
-                    print(f"          -> Testing swap: {num_lf} LF + {num_mf} MF + {mirror_count} M + {starting_mirror_len} start")
-                    print(f"             Total: {total_length:.0f}mm vs limit {segment_length:.0f}mm", end="")
-                    
-                    if total_length <= segment_length:
-                        print(" ✅ FITS!")
-                        # Build the pattern
-                        base_pattern = ['MF'] * num_mf + ['LF'] * num_lf
-                        # final_pattern = []
-                        final_pattern = self._build_fixture_pattern(
-                                num_lf, num_mf, mirror_count, needs_starting_mirror,
-                                segment_id=segment_id, primary_side=primary_side, segment_length=segment_length
-                            )
-                        final_plan[segment_id] = final_pattern
-                        if needs_starting_mirror: 
-                            final_pattern.append('M')
-                            print(f"             -> Added starting mirror")
+                best_solution = None # Format: (num_lf, num_mf, keep_start_mirror)
+
+                # --- PASS 1: STRICT (Try to KEEP the Start Mirror) ---
+                if needs_starting_mirror:
+                    # We don't print a header for Pass 1 to keep logs clean, 
+                    # but we iterate exactly as before to show every test case.
+                    for swaps in range(n + 1):
+                        num_lf, num_mf = n - swaps, swaps
                         
-                  
-                        for k in range(n):
-                                final_pattern.append(base_pattern[k])
-                                if k < n - 1:
-                                    final_pattern.append('M')
-                            
+                        # Calculate length WITH Start Mirror
+                        total_length = (num_lf * LF_LEN) + (num_mf * MF_LEN) + (mirror_count * M_LEN) + starting_mirror_len
                         
+                        print(f"          -> Testing swap: {num_lf} LF + {num_mf} MF + {mirror_count} M + {starting_mirror_len} start")
+                        print(f"             Total: {total_length:.0f}mm vs limit {segment_length:.0f}mm", end="")
                         
-                        final_pattern = self._build_fixture_pattern(
-                            num_lf, num_mf, mirror_count, needs_starting_mirror, 
-                            segment_id=segment_id, primary_side=primary_side,segment_length=segment_length
-                        )
-                            
-                        final_plan[segment_id] = final_pattern
-                        print(f"\n          -> ✅ PHASE 1 SUCCESS!")
-                        print(f"             Pattern: {final_pattern}")
-                        print(f"             Breakdown: {num_lf} LF, {num_mf} MF, {mirror_count} mirrors")
-                        phase1_success = True
-                        segment_plan_found = True
-                        break
-                    else:
-                        print(" ❌ Too long")
+                        if total_length <= segment_length:
+                            print(" ✅ FITS! (Strict Match)")
+                            best_solution = (num_lf, num_mf, True)
+                            break # Stop at the first match
+                        else:
+                            print(" ❌ Too long")
+
+                # --- PASS 2: FALLBACK (Drop Start Mirror) ---
+                # Only run this if Pass 1 failed OR if we didn't need a mirror anyway
+                if best_solution is None:
+                    # If we already tried Pass 1, let the user know we are retrying without the mirror
+                    if needs_starting_mirror:
+                        print(f"          -> ⚠️ Strict check failed. Retrying without start mirror...")
+                    
+                    for swaps in range(n + 1):
+                        num_lf, num_mf = n - swaps, swaps
+                        
+                        # Calculate length WITHOUT Start Mirror
+                        # Note: if needs_starting_mirror was False, starting_mirror_len is 0 anyway
+                        total_length_no_start = (num_lf * LF_LEN) + (num_mf * MF_LEN) + (mirror_count * M_LEN)
+                        
+                        # Only print these tests if we are actually in a fallback scenario (to avoid duplicate logs)
+                        # If needs_starting_mirror was False, this is just the standard check.
+                        if needs_starting_mirror:
+                            print(f"          -> Testing swap (No Start Mirror): {num_lf} LF + {num_mf} MF + {mirror_count} M")
+                            print(f"             Total: {total_length_no_start:.0f}mm vs limit {segment_length:.0f}mm", end="")
+                        else:
+                            # Standard printing for segments that didn't need a mirror anyway
+                            print(f"          -> Testing swap: {num_lf} LF + {num_mf} MF + {mirror_count} M")
+                            print(f"             Total: {total_length_no_start:.0f}mm vs limit {segment_length:.0f}mm", end="")
+                        
+                        if total_length_no_start <= segment_length:
+                            print(" ✅ FITS! (Fallback/Standard Match)")
+                            # If we needed a mirror but dropped it, pass False. If we didn't need one, also False.
+                            best_solution = (num_lf, num_mf, False)
+                            break
+                        else:
+                            print(" ❌ Too long")
                 
+                # --- APPLY SOLUTION ---
+                if best_solution:
+                    num_lf, num_mf, keep_start_mirror = best_solution
+                    
+                    # Update the flag for the builder function
+                    needs_starting_mirror = keep_start_mirror 
+                    
+                    final_pattern = self._build_fixture_pattern(
+                        num_lf, num_mf, mirror_count, needs_starting_mirror,
+                        segment_id=segment_id, primary_side=primary_side, segment_length=segment_length
+                    )
+                    final_plan[segment_id] = final_pattern
+                    
+                    # Update continuity flag for the NEXT segment
+                    if final_pattern and final_pattern[-1] == 'M':
+                        last_segment_ended_with = 'M'
+                    else:
+                        last_segment_ended_with = 'LF' 
+                        
+                    print(f"\n          -> ✅ PHASE 1 SUCCESS!")
+                    if not keep_start_mirror and starting_mirror_len > 0:
+                        print(f"             ⚠️ (Start Mirror was dropped to fit capacity)")
+                        
+                    phase1_success = True
+                    segment_plan_found = True
+                    break # Exit while loop for this segment
+
                 if phase1_success:
                     break
 
@@ -10795,13 +11293,11 @@ class DXF_Controller:
                 print("    -> Phase 1 failed. Entering Phase 2 (Mirror Reduction)...")
                 phase2_success = False
                 
-                # **CORRECTED MINIMUM MIRROR CALCULATION**
                 min_mirrors_base = math.ceil(n / 2)
-                min_mirrors = min_mirrors_base  if min_mirrors_base % 2 != 0 else min_mirrors_base
+                min_mirrors = min_mirrors_base if min_mirrors_base % 2 != 0 else min_mirrors_base
                 
                 print(f"       -> Minimum mirrors for {n} fixtures: {min_mirrors}")
                 
-                # Start reducing mirrors from current mirror_count
                 starting_mirror_count_for_phase2 = min(mirror_count, n-1)
                 
                 print(f"\n       -> 🔍 DETAILED PHASE 2 TRACE for {n} fixtures:")
@@ -10809,101 +11305,82 @@ class DXF_Controller:
                 print(f"       -> Will reduce down to minimum of {min_mirrors} mirrors")
                 print(f"       -> Segment length available: {segment_length:.0f}mm")
                 
-                # --- FIX: Initialize current_mirrors before the loop ---
-                current_mirrors = starting_mirror_count_for_phase2
-
-                # **CRITICAL FIX: Build the removal pattern correctly**
+                # Loop through reducing mirror counts
                 for current_mirrors in range(starting_mirror_count_for_phase2, min_mirrors - 1, -1):
-                    if current_mirrors < 0:
-                        continue
+                    if current_mirrors < 0: continue
                     
-                    # Calculate which position to remove based on the reduction step
                     steps_reduced = starting_mirror_count_for_phase2 - current_mirrors
-                    remove_position = steps_reduced + 2  # Start from 2nd last, then 3rd last, etc.
+                    remove_position = steps_reduced + 2
                     
                     print(f"\n       -> 💡 TRYING: {current_mirrors} mirrors (step {steps_reduced + 1})")
                     print(f"          Removing {remove_position}th mirror from end")
-                    
-                    # Try swapping fixtures from all LF to all MF with this mirror count
+
+                    # Inside Phase 2, we apply the same "Check with Mirror -> Check without" logic
                     for swaps in range(n + 1):
                         num_lf, num_mf = n - swaps, swaps
-                        total_length = (num_lf * LF_LEN) + (num_mf * MF_LEN) + (current_mirrors * M_LEN) + starting_mirror_len
                         
-                        print(f"          -> Testing swap combination: {num_lf} LF + {num_mf} MF + {current_mirrors} M")
-                        print(f"             Total length: {total_length:.0f}mm (limit: {segment_length:.0f}mm)", end="")
+                        # 1. Check WITH mirror first (if needed)
+                        if needs_starting_mirror:
+                            len_with = (num_lf * LF_LEN) + (num_mf * MF_LEN) + (current_mirrors * M_LEN) + starting_mirror_len
+                            
+                            print(f"          -> Testing swap: {num_lf} LF + {num_mf} MF + {current_mirrors} M + {starting_mirror_len} start")
+                            print(f"             Total: {len_with:.0f}mm vs limit {segment_length:.0f}mm", end="")
+
+                            if len_with <= segment_length:
+                                 print(" ✅ FITS!")
+                                 final_pattern = self._build_fixture_pattern(num_lf, num_mf, current_mirrors, True, segment_id=segment_id, primary_side=primary_side, segment_length=segment_length)
+                                 final_plan[segment_id] = final_pattern
+                                 
+                                 if final_pattern and final_pattern[-1] == 'M': last_segment_ended_with = 'M'
+                                 else: last_segment_ended_with = 'LF'
+
+                                 phase2_success = True
+                                 segment_plan_found = True
+                                 break
+                            else:
+                                print(" ❌ Too long")
                         
-                        if total_length <= segment_length:
-                            print(" ✅ FITS!")
-                            base_pattern = ['MF'] * num_mf + ['LF'] * num_lf
-                            final_pattern = []
-                            if needs_starting_mirror: 
-                                final_pattern.append('M')
-                            
-                            # **CORRECTED: Build pattern by removing specific mirror positions from the END**
-                            # Calculate which positions to skip (count from the end)
-                            positions_to_skip = set()
-                            for step in range(steps_reduced):
-                                position_from_end = step + 2  # 2nd last, 3rd last, etc.
-                                actual_index = n - position_from_end  # Convert to index from start
-                                if 0 <= actual_index < n - 1:
-                                    positions_to_skip.add(actual_index)
-                                    print(f"             -> Will SKIP mirror after fixture at index {actual_index} ({position_from_end}th from end)")
-                            
-                            print(f"\n          -> 🔨 BUILDING PATTERN:")
-                            print(f"             Base fixtures: {base_pattern}")
-                            print(f"             Positions to skip mirrors: {sorted(positions_to_skip)}")
-                            
-                            # Build the pattern with selective mirror placement
-                            for k in range(n):
-                                final_pattern.append(base_pattern[k])
-                                print(f"             [{k}] Added fixture: {base_pattern[k]}", end="")
-                                
-                                if k < n - 1:
-                                    if k not in positions_to_skip:
-                                        final_pattern.append('M')
-                                        print(" + Mirror ✓")
-                                    else:
-                                        print(" (Mirror SKIPPED)")
-                                else:
-                                    print("")
+                        # 2. Check WITHOUT mirror second
+                        len_without = (num_lf * LF_LEN) + (num_mf * MF_LEN) + (current_mirrors * M_LEN)
+                        
+                        if needs_starting_mirror:
+                             print(f"          -> Testing swap (No Start Mirror): {num_lf} LF + {num_mf} MF + {current_mirrors} M")
+                        else:
+                             print(f"          -> Testing swap: {num_lf} LF + {num_mf} MF + {current_mirrors} M")
+                        
+                        print(f"             Total: {len_without:.0f}mm vs limit {segment_length:.0f}mm", end="")
 
-                            final_pattern = self._build_fixture_pattern(num_lf, num_mf, current_mirrors, needs_starting_mirror, segment_id=segment_id, primary_side=primary_side,segment_length=segment_length)
-
-                            print(f"\n          -> ✅ FINAL PATTERN CREATED:")
-                            print(f"             {final_pattern}")
-                            print(f"             Breakdown: {num_lf} LF, {num_mf} MF, {current_mirrors} mirrors")
-                            print(f"             Pattern length: {len([x for x in final_pattern if x != 'M'])} fixtures, {len([x for x in final_pattern if x == 'M'])} mirrors")
-                            
+                        if len_without <= segment_length:
+                            print(" ✅ FITS! (Fallback)")
+                            final_pattern = self._build_fixture_pattern(num_lf, num_mf, current_mirrors, False, segment_id=segment_id, primary_side=primary_side, segment_length=segment_length)
                             final_plan[segment_id] = final_pattern
-                            print(f"\n    -> ✅ SUCCESS (Phase 2): Segment solved!")
+                            
+                            if final_pattern and final_pattern[-1] == 'M': last_segment_ended_with = 'M'
+                            else: last_segment_ended_with = 'LF'
+                                
                             phase2_success = True
-                            mirror_count = current_mirrors
+                            segment_plan_found = True
                             break
                         else:
                             print(" ❌ Too long")
                     
-                    if phase2_success:
-                        break
-                
-                # Update mirror_count even if Phase 2 failed
+                    if phase2_success: break
+
                 if not phase2_success:
                     mirror_count = min_mirrors - 1
                     print(f"\n       -> ⚠️ Phase 2 exhausted all options.")
                     print(f"          Setting mirror_count to {mirror_count} for next iteration.")
-                
+
                 if phase2_success:
-                    segment_plan_found = True
                     break
 
                 # --- Phase 3: Fixture Reduction ---
                 print(f"\n    -> ⚠️ Phase 2 failed for n={n}. Entering Phase 3 (Fixture Reduction)...")
                 print(f"       -> Reducing fixture count from {n} to {n-1}")
                 print(f"       -> Overflow count increases by 1 (now {overflow_display_fixture + 1})")
-                print(f"       -> This fixture will be marked as overflow for later handling")
                 
                 n -= 1
-                overflow_display_fixture += 1
-                
+                overflow_display_fixture += 1    
 
                 
             if not segment_plan_found:
@@ -10912,7 +11389,7 @@ class DXF_Controller:
             
             # Update the flag for the next segment
             last_segment_ended_with = final_plan.get(segment_id, ['M'])[-1] if final_plan.get(segment_id) else 'M'
-            # ...existing code...
+            #----RASHEEQUE----MODIFICATION ENDS--24-11-2025--
 
         # --- 5. Finalize and Return Plan ---
         print("\n--- ✅ Wall Fixture Plan Generation Complete ---")
@@ -11130,175 +11607,7 @@ class DXF_Controller:
 
         print("\n--- ✅ Finished placing all wall fixtures from the plan. ---")
 
-    def place_fixtures_from_plan_og(self, placement_dict: dict, doc):
-        """
-        Places wall fixtures, respects JJ->VC priority, mirrors on the right wall,
-        and now appends the bounding boxes of placed fixtures to the master list to prevent overlaps.
-        """
-
-        print("\n--- 🏗️ Executing Wall Fixture Placement (JJ -> VC Priority & Right Wall Mirroring) ---")
-
-        # 1. Get family counts from the merch mix (unchanged)
-        family_totals = self.family_totals
-        jj_family_key = next((key for key in family_totals if 'jj' in key), None)
-        jj_family_count = family_totals.get(jj_family_key, 0)
-        vc_family_count = family_totals.get('vc_fixture_family', 0)
-
-        print(f"\n  -> Placement Priority based on Merch Mix:")
-        print(f"     JJ Family Fixtures to Place: {jj_family_count}")
-        print(f"     VC Family Fixtures to Place: {vc_family_count}")
-
-        # 2. Setup counters and mirror selection (unchanged)
-        jj_fixtures_placed = 0
-
-        #---RASHEEQUE COMMENTED THIS SECTION-----08-11-2025--
-        # mirror_config = self.fixtures.get("mirror_selection", {})
-        # selected_mirror_name = next((name for name, selected in mirror_config.items() if selected > 0), "mirror")
-        # print(f"  -> Using '{selected_mirror_name}' for all mirror placements.")
-        #---RASHEEQUE COMMENTED THIS SECTION-----08-11-2025--
-
-        #----RASHEEQUE MODIFICATION START--08-11-2025--
-
-        # Helper function for priority logic (unchanged)
-        # def get_next_fixture_name(code):
-        #     nonlocal jj_fixtures_placed
-        #     if jj_fixtures_placed < jj_family_count:
-        #         jj_fixtures_placed += 1
-        #         return 'jj_fixture_large' if code == 'LF' else 'jj_fixture_medium'
-        #     else:
-        #         return 'vc_fixture_large' if code == 'LF' else 'vc_fixture_medium'
-        #     return None
-
-        # Helper function for priority logic (MODIFIED)
-        def get_next_fixture_name(code, current_segment_data): # <--- MODIFICATION 1: Added parameter
-            nonlocal jj_fixtures_placed
-            
-            # Get the layer name from the segment data
-            layer_name = current_segment_data.get("layer_name", "Standard-Wall-Fixture-Layer")
-
-            if jj_fixtures_placed < jj_family_count:
-                jj_fixtures_placed += 1
-                
-                # ******************************************************
-                # ***** START: THIS IS YOUR NEW LOGIC *****
-                # ******************************************************
-                if layer_name == "Glass-FrontGlazing":
-                    # Use the "different" fixtures for glass
-                    print(f"    -> Using 'jj_fixture_different' for Glass-FrontGlazing segment.")
-                    return 'jj_fixture_different_large' if code == 'LF' else 'jj_fixture_different_medium'
-                else:
-                    # Use the standard fixtures for normal walls
-                    return 'jj_fixture_large' if code == 'LF' else 'jj_fixture_medium'
-                # ******************************************************
-                # ***** END: NEW LOGIC *****
-                # ******************************************************
-                    
-            else:
-                # VC fixtures are not affected by this logic
-                return 'vc_fixture_large' if code == 'LF' else 'vc_fixture_medium'
-            return None
-        #----RASHEEQUE MODIFICATION END--08-11-2025--
-
-        # 3. Main placement loop
-        for side_key, segments in placement_dict.items():
-            
-            is_right_wall = "right" in side_key
-            if is_right_wall:
-                print(f"\n  -> Placing and MIRRORING fixtures on '{side_key}'...")
-            else:
-                print(f"\n  -> Placing fixtures on '{side_key}'...")
-
-            for seg_index, segment_data in sorted(segments.items(), key=lambda item: int(item[0])):
-                seg_coords = segment_data['segment']
-                p1 = Vec2(seg_coords[0], seg_coords[1])
-                p2 = Vec2(seg_coords[2], seg_coords[3])
-                wall_vector = (p2 - p1).normalize()
-                wall_angle_deg = math.degrees(wall_vector.angle)
-
-                # (Robust inward_normal calculation is unchanged)
-                inward_normal = wall_vector.orthogonal().normalize()
-                mid_point_on_wall = p1.lerp(p2)
-                test_point = mid_point_on_wall + inward_normal * 10
-                if not self.floorplan_polygon.contains(Point(test_point)):
-                    inward_normal *= -1
-
-                pattern = segment_data.get('placement', [])
-                if not pattern:
-                    continue
-                print(f"    -> Segment {seg_index}: Placing pattern {pattern}")
-                cursor = 0.0
-                margin_from_wall = 1.0
-
-                for fixture_code in pattern:
-                    fixture_name = None
-                    if fixture_code == 'M':
-
-                        # Get the layer name for this segment
-                        layer_name = segment_data.get("layer_name", "Standard-Wall-Fixture-Layer")
-                        #-----RASHEEQUE MODIFICATION START--08-11-2025---
-                        if layer_name == "Glass-FrontGlazing":
-                            fixture_name = 'mirror'
-                            print(f"    -> Using 'mirror_different' for Glass-FrontGlazing segment.")
-                        else:
-                            fixture_name = 'mirror_different'
-                            # Use the standard 'mirror' for all other segments
-                        #----RASHEEQUE MODIFICATION END-----
-                        # fixture_name = selected_mirror_name
-                    elif fixture_code in ['LF', 'MF']:
-                #-----RASHEEQUE MODIFICATION START-----
-                        # fixture_name = get_next_fixture_name(fixture_code)
-                        fixture_name = get_next_fixture_name(fixture_code, segment_data)
-                #----RASHEEQUE MODIFICATION END-----
-                    if not fixture_name:
-                        continue
-                    try:
-                        fxtr = Fixture.Fixture(fixture_name, self.fixture_dict[fixture_name]["path"])
-                    except Exception as e:
-                        continue
-                    if cursor + fxtr.width > segment_data['length'] + 50:
-                        break
-
-                    xscale = 1.0 if is_right_wall else 1.0
-                    yscale = -1.0 if is_right_wall else 1.0
-
-                    center_on_wall = p1 + wall_vector * (cursor + fxtr.width / 2.0)
-                    offset_from_wall = margin_from_wall + fxtr.height / 2.0
-                    target_center = center_on_wall + inward_normal * offset_from_wall
-
-                    local_center = fxtr.bounding_box.center
-                    local_center_scaled = Vec2(local_center.x * xscale, local_center.y * yscale)
-                    rotated_offset = local_center_scaled.rotate(math.radians(wall_angle_deg))
-                    final_insert_point = target_center - rotated_offset
-
-                    # --- Place the Fixture ---
-                    doc.place_fixture(
-                        fxtr,
-                        (final_insert_point.x, final_insert_point.y, 0),
-                        wall_angle_deg,
-                        rotated=True,
-                        xscale=xscale,
-                        yscale=yscale
-                    )
-
-                    # *** NEW: Calculate and append the bounding box to the master list ***
-                    transform = Matrix44.chain(
-                        Matrix44.translate(-local_center.x, -local_center.y, 0),
-                        Matrix44.scale(xscale, yscale, 1.0),
-                        Matrix44.z_rotate(math.radians(wall_angle_deg)),
-                        Matrix44.translate(target_center.x, target_center.y, 0)
-                    )
-                    world_corners = list(transform.transform_vertices(fxtr.bounding_box.rect_vertices()))
-                    aabb = BoundingBox2d(world_corners)
-                    new_bbox_tuple = (aabb.extmin.x, aabb.extmin.y, aabb.extmax.x, aabb.extmax.y)
-
-                    # Add the new bounding box to the master list of obstacles.
-                    doc.placed_bboxes.append(new_bbox_tuple)
-                    # *** END NEW SECTION ***
-
-                    cursor += fxtr.width
-
-        print("\n--- ✅ Finished placing all wall fixtures from the plan. ---")
-
+    
     def draw_perimeter_paths_for_validation(self, doc):
         """
         [DEBUG HELPER - UPDATED]
@@ -11389,8 +11698,246 @@ class DXF_Controller:
                 mid_point = final_p1.lerp(final_p2)
                 doc.msp.add_mtext(f"R-{i+1}", dxfattribs={'char_height': 150, 'insert': mid_point, 'layer': right_layer})
 
-########################################################################################################################
-########################################################################################################################
+    #----RASHEEQUE----MODIFICATION START--24-11-2025--
+    def analyze_remaining_wall_gaps(self, doc, wall_segments_data: dict, draw: bool = False) -> dict:
+        """
+        Calculates the remaining empty spaces on retail walls after fixture placement.
+        It subtracts all placed fixture bounding boxes from the original wall segments.
+        
+        Returns:
+            dict: A structure mirroring wall_segments_data, but containing lists of 
+                  remaining gap segments instead of single wall definitions.
+        """
+        print("\n--- 📉 Analyzing Remaining Wall Gaps (Post-Placement) ---")
+        
+        remaining_data = {
+            "left_segments": {},
+            "right_segments": {}
+        }
+        
+        # 1. Create a Union of ALL obstacles (Reality Check)
+        # We buffer slightly (1.0mm) to handle floating point touches
+        if doc.placed_bboxes:
+            all_obstacles = [box(*b).buffer(1.0) for b in doc.placed_bboxes]
+            combined_obstacles = unary_union(all_obstacles)
+        else:
+            combined_obstacles = Polygon()
+
+        # Setup debug layer
+        if draw:
+            layer_name = "DEBUG_REMAINING_GAPS"
+            if layer_name not in doc.doc.layers:
+                doc.doc.layers.add(name=layer_name, color=2) # Yellow
+
+        total_gaps_found = 0
+
+        # 2. Iterate through Left and Right walls
+        for side_key in ["left_segments", "right_segments"]:
+            segments_dict = wall_segments_data.get(side_key, {})
+            
+            for seg_index, original_data in segments_dict.items():
+                # Get original geometry
+                coords = original_data["segment"] # (x1, y1, x2, y2)
+                p1 = (coords[0], coords[1])
+                p2 = (coords[2], coords[3])
+                
+                original_line = LineString([p1, p2])
+                
+                # 3. Perform the Subtraction (Wall - Obstacles)
+                try:
+                    remaining_geom = original_line.difference(combined_obstacles)
+                except Exception as e:
+                    print(f"  -> Error processing segment {side_key}_{seg_index}: {e}")
+                    continue
+
+                # 4. Process the result into a clean list of segments
+                gaps_list = []
+                
+                # Helper to process a single linestring result
+                def process_gap(line_geom):
+                    # Ignore tiny gaps (e.g., < 50mm)
+                    if line_geom.length > 50.0:
+                        p_start = line_geom.coords[0]
+                        p_end = line_geom.coords[-1]
+                        
+                        # Calculate vector for angle
+                        vec = Vec2(p_end) - Vec2(p_start)
+                        angle = math.degrees(vec.angle)
+                        
+                        gap_info = {
+                            "segment": (p_start[0], p_start[1], p_end[0], p_end[1]),
+                            "length": line_geom.length,
+                            "angle": angle,
+                            "original_segment_id": f"{side_key}_{seg_index}"
+                        }
+                        gaps_list.append(gap_info)
+                        
+                        # Visualize if requested
+                        if draw:
+                            doc.msp.add_line(
+                                p_start, 
+                                p_end, 
+                                dxfattribs={
+                                    "layer": layer_name, 
+                                    "color": 2, # Yellow
+                                    "lineweight": 50 # Thick line
+                                }
+                            )
+                            # Add length label
+                            mid = line_geom.centroid
+                            doc.msp.add_mtext(
+                                f"{line_geom.length:.0f}",
+                                dxfattribs={
+                                    "layer": layer_name, 
+                                    "char_height": 100, 
+                                    "color": 2, 
+                                    "insert": (mid.x, mid.y)
+                                }
+                            )
+
+                if remaining_geom.is_empty:
+                    pass # No space left
+                elif remaining_geom.geom_type == 'LineString':
+                    process_gap(remaining_geom)
+                elif remaining_geom.geom_type == 'MultiLineString':
+                    for geom in remaining_geom.geoms:
+                        process_gap(geom)
+                
+                # Store results
+                if gaps_list:
+                    remaining_data[side_key][seg_index] = gaps_list
+                    total_gaps_found += len(gaps_list)
+
+        print(f"  -> ✅ Analysis complete. Found {total_gaps_found} usable gaps.")
+        return remaining_data
+
+    def draw_remaining_wall_gaps(self, doc, remaining_segments_data: dict, depth: float = 250.0, layer_name: str = "REMAINING_WALL_GAPS"):
+        """
+        Draws rectangles representing the remaining empty wall spaces.
+        The rectangle is formed by the wall segment and an offset line (depth) inward.
+        """
+        print(f"\n--- 🎨 Drawing Remaining Wall Gaps (Depth: {depth}mm) ---")
+        
+        # Create layer if it doesn't exist (Color 2 = Yellow)
+        if layer_name not in doc.doc.layers:
+            doc.doc.layers.add(name=layer_name, color=2) 
+
+        count = 0
+        
+        # Loop through both sides
+        for side_key in ["left_segments", "right_segments"]:
+            segments_dict = remaining_segments_data.get(side_key, {})
+            
+            # Loop through original segments
+            for seg_index, gaps_list in segments_dict.items():
+                # Loop through the calculated gaps for that segment
+                for gap in gaps_list:
+                    try:
+                        # 1. Get segment geometry
+                        coords = gap["segment"] # (x1, y1, x2, y2)
+                        p1 = Vec2(coords[0], coords[1])
+                        p2 = Vec2(coords[2], coords[3])
+                        
+                        # 2. Calculate Inward Normal
+                        wall_vec = (p2 - p1).normalize()
+                        normal = wall_vec.orthogonal() # 90 deg rotation
+                        
+                        # Verify direction: Check a point slightly offset by the normal
+                        # If that point is NOT inside the floorplan, flip the normal
+                        test_point = p1.lerp(p2) + normal * 10.0
+                        if not self.floorplan_polygon.contains(Point(test_point.x, test_point.y)):
+                            normal = -normal
+                        
+                        # 3. Calculate the 4 corners of the rectangle
+                        # Order: Start -> End -> End_Inward -> Start_Inward
+                        p1_in = p1 + normal * depth
+                        p2_in = p2 + normal * depth
+                        
+                        points = [
+                            (p1.x, p1.y),
+                            (p2.x, p2.y),
+                            (p2_in.x, p2_in.y),
+                            (p1_in.x, p1_in.y)
+                        ]
+                        
+                        # 4. Draw the Outline
+                        doc.msp.add_lwpolyline(
+                            points, 
+                            close=True, 
+                            dxfattribs={"layer": layer_name, "lineweight": 25}
+                        )
+                        
+                        # 5. Add a Hatch (ANSI31 pattern) for visibility
+                        hatch = doc.msp.add_hatch(color=2, dxfattribs={"layer": layer_name})
+                        # hatch.set_pattern_fill('ANSI31', scale=5.0, angle=45)
+                        hatch.set_pattern_fill('SOLID', scale=1.0, angle=45)
+                        hatch.paths.add_polyline_path(points, is_closed=True)
+                        
+                        count += 1
+                    except Exception as e:
+                        print(f"  -> Error drawing gap for {side_key}_{seg_index}: {e}")
+        
+        print(f"  -> Drawn {count} gap rectangles on layer '{layer_name}'.")
+
+    def filter_remaining_segments_near_corners(self, remaining_segments_data: dict, internal_corners: list, threshold: float = 100.0) -> dict:
+        """
+        Filters the remaining wall segments, returning only those that are physically close
+        to an internal corner. This helps identify usable corner nooks.
+        
+        Args:
+            remaining_segments_data: The dictionary of gaps from analyze_remaining_wall_gaps.
+            internal_corners: A list of corner dictionaries (containing 'point': (x,y)).
+            threshold: Max distance (mm) to consider a segment "near" a corner.
+        """
+        print("\n--- 🔍 Filtering Remaining Segments Near Internal Corners ---")
+        
+        filtered_data = {
+            "left_segments": {},
+            "right_segments": {}
+        }
+        
+        if not internal_corners:
+            print("  -> No internal corners provided. Returning empty filter result.")
+            return filtered_data
+
+        # Create a set of corner points for fast lookup/distance check
+        corner_points = [Vec2(c['point']) for c in internal_corners]
+        
+        count_found = 0
+
+        for side_key in ["left_segments", "right_segments"]:
+            segments_dict = remaining_segments_data.get(side_key, {})
+            
+            for seg_index, gaps_list in segments_dict.items():
+                # This list will hold gaps that pass the check
+                valid_gaps = []
+                
+                for gap in gaps_list:
+                    coords = gap["segment"] # (x1, y1, x2, y2)
+                    p1 = Vec2(coords[0], coords[1])
+                    p2 = Vec2(coords[2], coords[3])
+                    
+                    # Check if P1 or P2 is close to any corner point
+                    is_near = False
+                    for cp in corner_points:
+                        if p1.distance(cp) <= threshold or p2.distance(cp) <= threshold:
+                            is_near = True
+                            break
+                    
+                    if is_near:
+                        valid_gaps.append(gap)
+                        count_found += 1
+                
+                if valid_gaps:
+                    filtered_data[side_key][seg_index] = valid_gaps
+
+        print(f"  -> Found {count_found} segments near internal corners.")
+        return filtered_data
+
+    #----RASHEEQUE----MODIFICATION END --24-11-2025--
+
+
+################################################################################################################################################################################################################################################
 #########################################        FLOOR FIXTURES        #################################################
 #########################################        FLOOR FIXTURES        #################################################
 #########################################        FLOOR FIXTURES        #################################################

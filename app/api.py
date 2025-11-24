@@ -810,7 +810,7 @@ def process_floorplan(request, file_id: uuid.UUID):
                 # --- Orchestrate wall fixtures ---
                 dxfc.plan_and_place_wall_fixtures(
                     primary_side=Primary,
-                    draw_debug=True  # Set to False to hide debug drawings
+                    draw_debug=False  # Set to False to hide debug drawings
                 )
                 dxfc._get_accurate_obstacle_bboxes(include_all=True)
 

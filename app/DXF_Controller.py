@@ -9631,44 +9631,6 @@ class DXF_Controller:
             print("\nRemaining wall fixtures after wall plan generation: ", remaining_wall_fixtures)
             self.place_fixtures_from_plan(placement_dict, doc)
 
-            #----RASHEEQUE----MODIFICATION START--24-11-2025--
-            # =========================================================
-            # 3. NEW: CALCULATE REMAINING WALL SEGMENTS
-            # =========================================================
-            
-            remaining_segments_data = self.analyze_remaining_wall_gaps(
-                doc, 
-                wall_segments_data=all_wall_segments, 
-                draw=draw_debug  # Will draw yellow lines on "DEBUG_REMAINING_GAPS"
-            )
-            
-            # Store this on the doc so you can access it later if needed
-            doc.remaining_wall_segments = remaining_segments_data
-
-            # =========================================================
-            # 4. NEW: FILTER FOR CORNER SEGMENTS
-            # =========================================================
-            
-            # Combine the corners we detected earlier in the function
-            all_internal_corners = internal_corners_on_right_wall + internal_corners_on_left_wall
-            
-            corner_gaps = self.filter_remaining_segments_near_corners(
-                remaining_segments_data,
-                all_internal_corners,
-                threshold=1010.0 # Look for gaps starting within 251mm of the corner
-            )
-            
-            # Optional: Draw ONLY the corner gaps to verify
-            # if draw_debug and corner_gaps:
-            if corner_gaps:
-                self.draw_remaining_wall_gaps(
-                    doc, 
-                    corner_gaps, 
-                    depth=250.0, 
-                    layer_name="REMAINING_CORNER_GAPS" # Different layer color
-                )
-            #----RASHEEQUE----MODIFICATION END--24-11-2025--
-            
             
             if draw_debug:
                 self.draw_perimeter_paths_for_validation(doc)
@@ -11273,10 +11235,35 @@ class DXF_Controller:
                     final_plan[segment_id] = final_pattern
                     
                     # Update continuity flag for the NEXT segment
+                    # if final_pattern and final_pattern[-1] == 'M':
+                    #     last_segment_ended_with = 'M'
+                    # else:
+                    #     last_segment_ended_with = 'LF' 
+                    # RASHEEQUE--MODIFICATION--START--25/11/2025--
+                    # --- FIX STARTS HERE 
+                    # 1. Calculate exact used length to find remaining space
+                    actual_used_length = (num_lf * LF_LEN) + (num_mf * MF_LEN) + (mirror_count * M_LEN)
+                    if keep_start_mirror:
+                        actual_used_length += M_LEN
+                        
+                    remaining_space = segment_length - actual_used_length
+                    print(f"             -> Remaining space: {remaining_space:.0f}mm")
+                    
+                    
+                    # 2. Set flag based on Pattern OR Remaining Space
                     if final_pattern and final_pattern[-1] == 'M':
+                        # Priority 1: If pattern actually ends with a Mirror
+                        last_segment_ended_with = 'M'
+                    elif 250 <= remaining_space <= 1010:
+                        # Priority 2: If small gap remains, trick next segment (act as if it ended with Mirror)
+                        print(f"             -> Remaining space ({remaining_space:.0f}mm) forces next segment to start with Fixture (Flag='M')")
                         last_segment_ended_with = 'M'
                     else:
+                        # Priority 3: Otherwise, it ended with a Fixture
                         last_segment_ended_with = 'LF' 
+                    # --- FIX ENDS HERE ---
+                    #---RASHEEQUE--MODIFICATION--ENDS--25/11/2025--
+
                         
                     print(f"\n          -> ✅ PHASE 1 SUCCESS!")
                     if not keep_start_mirror and starting_mirror_len > 0:
@@ -11355,8 +11342,26 @@ class DXF_Controller:
                             final_pattern = self._build_fixture_pattern(num_lf, num_mf, current_mirrors, False, segment_id=segment_id, primary_side=primary_side, segment_length=segment_length)
                             final_plan[segment_id] = final_pattern
                             
-                            if final_pattern and final_pattern[-1] == 'M': last_segment_ended_with = 'M'
-                            else: last_segment_ended_with = 'LF'
+                            # if final_pattern and final_pattern[-1] == 'M': last_segment_ended_with = 'M'
+                            # else: last_segment_ended_with = 'LF'
+                            #---RASHEEQUE--MODIFICATION--START--FIXED--25/11/2025--    
+                            remaining_space = segment_length - len_without
+                            
+                            # Priority 1: If the pattern actually ends with a mirror
+                            if final_pattern and final_pattern[-1] == 'M': 
+                                print("             -> Pattern ends with Mirror, so next segment starts with Fixture (Flag='M')")
+                                last_segment_ended_with = 'M'
+                            
+                            # Priority 2: If remaining space is small (100-299mm), trick next segment to start with Fixture
+                            elif 250 <= remaining_space <= 1010:
+                                print(f"             -> Remaining space ({remaining_space:.0f}mm) forces next segment to start with Fixture (Flag='M')")
+                                last_segment_ended_with = 'M'
+                            
+                            # Priority 3: Otherwise, assume it ended with a fixture
+                            else: 
+                                last_segment_ended_with = 'LF'
+                            #---RASHEEQUE--MODIFICATION--END--FIXED---25/11/2025-  
+                            
                                 
                             phase2_success = True
                             segment_plan_found = True
@@ -11388,7 +11393,7 @@ class DXF_Controller:
                 final_plan[segment_id] = []
             
             # Update the flag for the next segment
-            last_segment_ended_with = final_plan.get(segment_id, ['M'])[-1] if final_plan.get(segment_id) else 'M'
+            # last_segment_ended_with = final_plan.get(segment_id, ['M'])[-1] if final_plan.get(segment_id) else 'M'
             #----RASHEEQUE----MODIFICATION ENDS--24-11-2025--
 
         # --- 5. Finalize and Return Plan ---

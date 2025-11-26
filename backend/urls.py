@@ -3,10 +3,12 @@ from django.urls import path, re_path
 from django.conf import settings
 from django.conf.urls.static import static
 from django.views.static import serve
+from django.views.generic import RedirectView
 from app.api import api as app1_api
 from app.demo_views import demo_page, demo_projects_api, demo_process_api
 
 urlpatterns = [
+    path('', RedirectView.as_view(url='/admin/', permanent=False), name='home'),
     path('admin/', admin.site.urls),
     path('api/app1/', app1_api.urls),
     path('demo/', demo_page, name='demo_page'),

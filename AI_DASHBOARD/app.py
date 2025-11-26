@@ -56,6 +56,12 @@ def canvas():
     return render_template('canvas.html')
 
 
+@app.route('/canvas-preview')
+def canvas_preview():
+    """Canvas preview page (read-only, optimized for selection modal)"""
+    return render_template('canvas_preview.html')
+
+
 @app.route('/upload-from-url', methods=['POST'])
 def upload_from_url():
     """

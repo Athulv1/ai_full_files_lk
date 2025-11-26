@@ -20,7 +20,9 @@ def demo_projects_api(request):
         'Whitefield',
         'Kolanchery version 3',
         'Bedigeri ground floor',
-        'project 1'
+        'project 1',
+        'pizza hut'
+
     ]
     
     projects = Project.objects.filter(name__in=ALLOWED_PROJECT_NAMES).prefetch_related('files')
@@ -85,7 +87,7 @@ def demo_process_api(request):
             except ProjectFile.DoesNotExist:
                 return JsonResponse({'error': 'Project file not found'}, status=404)
         
-        # Call the internal process API
+        # Call the internal process API (same server, port 8000)
         process_url = f"http://localhost:8001/api/app1/process-floorplan/{file_id}/"
         
         response = requests.post(process_url, headers={
@@ -98,7 +100,22 @@ def demo_process_api(request):
             # DEBUG: Log the actual API response
             print(f"🔍 DEBUG: API response = {result}")
             
-            # Prioritize dxf_url (direct media access) over processed_file_id (download API)
+            # Check if multiple files were generated (new format)
+            processed_files = result.get('processed_files', [])
+            
+            if processed_files and len(processed_files) > 0:
+                # Multiple DXF files generated - return all for user selection
+                print(f"✅ Found {len(processed_files)} DXF files for user selection")
+                return JsonResponse({
+                    'success': True,
+                    'message': result.get('message'),
+                    'multiple_files': True,
+                    'processed_files': processed_files,  # Array of {processed_file_id, dxf_url}
+                    'processing_mode': processing_mode,
+                    'project_name': result.get('project_name')
+                })
+            
+            # Fallback: Single file format (backward compatibility)
             download_url = result.get('dxf_url')
             print(f"🔍 DEBUG: dxf_url from response = {download_url}")
             

@@ -12,7 +12,7 @@
         }
         
         body {
-            background: #0A1628;
+            background: #FFFFFF;
             overflow: hidden;
             font-family: system-ui, -apple-system, sans-serif;
         }
@@ -60,16 +60,18 @@
         resizeCanvas();
         window.addEventListener('resize', resizeCanvas);
         
-        // Load fixture images (same mapping as main canvas)
+        // Load fixture images (complete mapping matching main canvas)
         function loadFixtureImages() {
             const imageMapping = {
                 // TV Screens
                 '43': "43''.png", '49': "49''.png", '55': "55''.png", '65': "65''.png",
                 'SCREEN_43': "43''.png", 'SCREEN_49': "49''.png", 'SCREEN_55': "55''.png", 'SCREEN_65': "65''.png",
                 'LG_SCREEN': 'LG_screen.png',
+                
                 // Fixtures
                 'AR': 'AR.png', 'BLUE_ZERO': 'Blue_zero.png', 'EURO_CENTRE': 'Euro_centre.png',
                 'QMS_DESK': 'QMS_desk.png',
+                
                 // Tables
                 'DISCUSSION_TABLE_LARGE': 'Discussion_table_large.png',
                 'DISCUSSION_TABLE_MEDIUM': 'Discussion_table_medium.png',
@@ -80,46 +82,122 @@
                 'QC_TABLE_LARGE': 'QC_Table_large.png', 'QC_TABLE_MEDIUM': 'QC_Table_medium.png',
                 'REPAIR_TABLE_LARGE': 'Repair_Table_large.png', 'REPAIR_TABLE_MEDIUM': 'Repair_Table_medium.png',
                 'TABLE': 'Table.png',
+                
                 // Clinics
-                'CLINIC_WITH_SINK': 'Clinic_with_sink.png', 'WITH_SINK': 'Clinic_with_sink.png',
-                'WITHOUT_SINK': 'without_sink_unit.png', 'REGULAR_CLINIC': 'Regular_clinic.png',
-                'CLINIC_REGULAR': 'Regular_clinic.png', 'ROC_CLINIC': 'ROC_clinic.png',
-                'WITH_SCREEN_LARGE': 'with_screen_large.png', 'WITH_SCREEN_MEDIUM': 'with_screen_medium.png',
-                'WITH_SCREEN_SMALL': 'with_screen_small.png', 'WITH_SCREEN': 'with_screen.png',
-                'WITHOUT_SCREEN': 'without_screen.png', 'WITH_LENSOMETER_LARGE': 'with_Lensometer_large.png',
+                'CLINIC_WITH_SINK': 'Clinic_with_sink.png', 
+                'CLINIC_WITH_SINK_DP': 'Clinic_with_sink.png',
+                'WITH_SINK': 'Clinic_with_sink.png',
+                'WITHOUT_SINK': 'without_sink_unit.png', 
+                'REGULAR_CLINIC': 'Regular_clinic.png',
+                'CLINIC_REGULAR': 'Regular_clinic.png',
+                'CLINIC_REGULAR_DP': 'Regular_clinic.png',
+                'ROC_CLINIC': 'ROC_clinic.png',
+                'ROC_CLINIC_DP': 'ROC_clinic.png',
+                
+                // POS/Screen fixtures
+                'WITH_SCREEN_LARGE': 'with_screen_large.png', 
+                'WITH_SCREEN_MEDIUM': 'with_screen_medium.png',
+                'WITH_SCREEN_SMALL': 'with_screen_small.png', 
+                'WITH_SCREEN': 'with_screen.png',
+                'WITHOUT_SCREEN': 'without_screen.png',
+                'POS_WITH_SCREEN_LARGE': 'with_screen_large.png',
+                'POS_WITH_SCREEN_MEDIUM': 'with_screen_medium.png',
+                'POS_WITH_SCREEN_SMALL': 'with_screen_small.png',
+                'POS_WITHOUT_SCREEN': 'without_screen.png',
+                'WITH_LENSOMETER_LARGE': 'with_Lensometer_large.png',
                 'WITH_LENSOMETER_MEDIUM': 'with_Lensometer_medium.png',
+                
                 // JJ Fixtures
                 'JJ_FIXTURE_LARGE': 'jj_fixture_large.png', 'JJ_FIXTURE_MEDIUM': 'jj_fixture_medium.png',
+                'JJ_FIXTURE_DIFFERENT_LARGE': 'jj_fixture_different_large.png',
+                'JJ_FIXTURE_DIFFERENT_MEDIUM': 'jj_fixture_different_medium.png',
+                'JJ_SUPER_HYBRID_LARGE': 'jj_super_hybrid_large.png',
+                'JJ_SUPER_HYBRID_MEDIUM': 'jj_super_hybrid_medium.png',
+                'JJ_SUPER_HYBRID_SMALL': 'jj_super_hybrid_small.png',
+                
                 // VC Fixtures
                 'VC_FIXTURE_LARGE': 'vc_fixture_large.png', 'VC_FIXTURE_MEDIUM': 'vc_fixture_medium.png',
-                // Mirrors
-                'MIRROR': 'mirror_unit.png', 'MIRROR_UNIT': 'mirror_unit.png',
+                
+                // Seating
+                'SOFA_LARGE': 'Sofa_large.png', 
+                'SOFA_MEDIUM': 'Sofa_medium.png', 
+                'SOFA': 'sofa.png',
+                'LOUNGE_SEAT': 'Lounge_seat.png', 
+                'LARGE_BENCH': 'large_bench.png',
+                'MEDIUM_BENCH': 'medium_bench.png', 
+                'CHAIR_UNIT': 'chair_unit.png',
+                'CLINIC_STOOL': 'clinic_stool.png', 
+                'STOOL': 'stool.png',
+                'POUF': 'stool.png',
+                
+                // Mirrors (multiple variations)
+                'MIRROR': 'mirror.png',
+                'MIRROR_UNIT': 'mirror.png',
                 'MIRROR_DIFFERENT': 'mirror_different.png',
-                // Other
-                'CASH_COUNTER': 'Cash_counter.png', 'LENS_WALL': 'Lens_wall.png',
-                'SELF_PAY_KIOSK': 'Self_pay_kiosk.png', 'STANDING_TABLE': 'Standing_Table.png'
+                'DIFFERENT_MIRROR': 'mirror_different.png',
+                
+                // Other Equipment
+                'LENSOMETER': 'Lensometer.png', 
+                'LENSBAR': 'Lensbar.png',
+                'PICK_UP_COUNTER': 'pick_up_counter.png', 
+                'PICK_UP_WINDOW': 'pickup window.png',
+                'PICKUP_COUNTER': 'pick_up_counter.png',
+                'PICKUP_WINDOW': 'pickup window.png',
+                'DOOR': 'Door.png',
+                'DOOR_LEFT': 'Door.png',
+                'DOOR_RIGHT': 'Door.png',
+                'SINK_UNIT': 'sink_unit.png',
+                'STAFF_RACK': 'staff_rack.png', 
+                'STORAGE_RACK': 'storage_rack.png',
+                'TOILET': 'toilet.png', 
+                'UPS_RACK': 'ups_rack.png',
+                'WATER_DISPENSER': 'water_dispenser.png',
+                'WINDOW_1_SECTION': 'window_1_section.png', 
+                'WINDOW_3_SECTION': 'window_3_section.png',
+                'EYE_MASSAGE_AREA': 'Eye_massage_area.png',
+                'EYE_MASSAGE_CHAIR': 'Eye_massage_area.png',
+                'KEYBOARD_DRAWER': 'Keyboard_drawer.png'
             };
             
             const imagePath = '/static/images/';
-            let loadedCount = 0;
             const totalImages = Object.keys(imageMapping).length;
+            let loadedCount = 0;
+            let failedCount = 0;
             
-            Object.entries(imageMapping).forEach(([key, filename]) => {
-                const img = new Image();
-                img.onload = () => {
-                    loadedCount++;
-                    if (loadedCount === totalImages) {
-                        imagesLoaded = true;
-                    }
-                };
-                img.onerror = () => {
-                    loadedCount++;
-                    if (loadedCount === totalImages) {
-                        imagesLoaded = true;
-                    }
-                };
-                img.src = imagePath + filename;
-                fixtureImages.set(key.toUpperCase(), img);
+            return new Promise((resolve) => {
+                // Deduplicate image files (some fixtures share same image)
+                const uniqueImages = new Set(Object.values(imageMapping));
+                const loadedFiles = new Set();
+                
+                Object.entries(imageMapping).forEach(([key, filename]) => {
+                    const img = new Image();
+                    
+                    img.onload = () => {
+                        loadedCount++;
+                        if (!loadedFiles.has(filename)) {
+                            loadedFiles.add(filename);
+                        }
+                        if (loadedCount === totalImages) {
+                            imagesLoaded = true;
+                            console.log(`✅ Loaded ${loadedFiles.size}/${uniqueImages.size} unique images (${totalImages} mappings)`);
+                            resolve();
+                        }
+                    };
+                    
+                    img.onerror = () => {
+                        failedCount++;
+                        loadedCount++;
+                        console.warn(`⚠️ Failed to load: ${filename}`);
+                        if (loadedCount === totalImages) {
+                            imagesLoaded = true;
+                            console.log(`⚠️ Completed with ${failedCount} failures (${loadedFiles.size}/${uniqueImages.size} loaded)`);
+                            resolve();
+                        }
+                    };
+                    
+                    img.src = imagePath + filename;
+                    fixtureImages.set(key.toUpperCase(), img);
+                });
             });
         }
         
@@ -144,10 +222,9 @@
             return bestMatch;
         }
         
-        // Load images on startup
-        loadFixtureImages();
-        
         // Load and render DXF
+        let canvasDataCache = null;
+        
         async function loadPreview() {
             if (!autoloadUrl) {
                 ctx.fillStyle = '#64748B';
@@ -159,23 +236,32 @@
             try {
                 loading.style.display = 'block';
                 
-                // Fetch DXF data from Flask backend
-                const response = await fetch('http://localhost:5000/upload-from-url', {
+                // Start both operations in parallel
+                const imageLoadPromise = loadFixtureImages();
+                const dxfFetchPromise = fetch('http://localhost:5000/upload-from-url', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ url: autoloadUrl })
-                });
+                }).then(res => res.json());
                 
-                const data = await response.json();
+                // Wait for DXF data first, render blueprint immediately
+                const data = await dxfFetchPromise;
                 
                 if (data.error) {
                     throw new Error(data.error);
                 }
                 
+                canvasDataCache = data.canvas_data;
+                
+                // Render blueprint immediately (without waiting for images)
+                renderCanvas(canvasDataCache, false);
+                
+                // Wait for images, then re-render with fixtures
+                await imageLoadPromise;
                 loading.style.display = 'none';
                 
-                // Render the canvas
-                renderCanvas(data.canvas_data);
+                // Final render with all images loaded
+                renderCanvas(canvasDataCache, true);
                 
             } catch (error) {
                 console.error('Preview load error:', error);
@@ -186,7 +272,7 @@
             }
         }
         
-        function renderCanvas(canvasData) {
+        function renderCanvas(canvasData, renderFixtures = true) {
             const fixtures = canvasData.fixtures || [];
             const blueprint = canvasData.blueprint || [];
             const bounds = canvasData.bounds || {};
@@ -213,7 +299,7 @@
             const offsetY = canvasCenterY + dxfCenterY * scale; // Note: + because Y is flipped
             
             // Clear canvas
-            ctx.fillStyle = '#0A1628';
+            ctx.fillStyle = '#FFFFFF';
             ctx.fillRect(0, 0, canvas.width, canvas.height);
             
             // Apply global transform (SAME AS MAIN CANVAS)
@@ -257,7 +343,8 @@
             });
             
             // Draw fixtures with EXACT positioning matching main canvas
-            fixtures.forEach(fixture => {
+            if (renderFixtures) {
+                fixtures.forEach(fixture => {
                 // Get DXF world coordinates (insertion point)
                 const insertX = fixture.position[0];
                 const insertY = fixture.position[1];
@@ -302,7 +389,7 @@
                 // Try to get PNG image for this fixture
                 const fixtureImage = getFixtureImage(fixture.name);
                 
-                if (fixtureImage && fixtureImage.complete && imagesLoaded) {
+                if (fixtureImage && fixtureImage.complete) {
                     // Draw PNG image (same as main canvas)
                     ctx.save();
                     
@@ -314,8 +401,13 @@
                     ctx.drawImage(fixtureImage, rectX, rectY, rectWidth, rectHeight);
                     
                     ctx.restore();
+                    
+                    // Draw border around image (matching main canvas)
+                    ctx.strokeStyle = '#6b7280';  // Gray border
+                    ctx.lineWidth = Math.max(1.5, 2 / scale);
+                    ctx.strokeRect(rectX, rectY, rectWidth, rectHeight);
                 } else {
-                    // Fallback: Draw colored rectangle
+                    // Fallback: Draw colored rectangle (if image not found or failed)
                     ctx.fillStyle = 'rgba(45, 212, 191, 0.25)';
                     ctx.strokeStyle = '#2DD4BF';
                     ctx.lineWidth = 1.5 / scale;
@@ -323,8 +415,9 @@
                     ctx.strokeRect(rectX, rectY, rectWidth, rectHeight);
                 }
                 
-                ctx.restore();
-            });
+                    ctx.restore();
+                });
+            }
             
             // Restore global transform
             ctx.restore();

@@ -238,7 +238,10 @@
                 
                 // Start both operations in parallel
                 const imageLoadPromise = loadFixtureImages();
-                const dxfFetchPromise = fetch('http://localhost:5000/upload-from-url', {
+                // Detect Flask server URL
+                const isLocal = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
+                const flaskUrl = isLocal ? 'http://localhost:5000' : window.location.origin;
+                const dxfFetchPromise = fetch(`${flaskUrl}/upload-from-url`, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ url: autoloadUrl })

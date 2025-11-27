@@ -1051,10 +1051,13 @@ document.addEventListener("DOMContentLoaded", () => {
     logMessage("🔄 Step 2/2: Loading DXF to Flask App...", "info");
     generateAiDashboardBtn.textContent = "🚀 Opening Dashboard...";
     
-    // Build URL with autoload parameter - FORCE Flask URL (port 5000)
-    let aiAppUrl = 'http://localhost:5000/canvas';
-    // Use Django server URL (port 8001) for the DXF file - Flask will fetch it from there
-    const djangoServerUrl = 'http://localhost:8001';
+    // Detect environment and build appropriate URLs
+    const isLocal = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
+    const djangoServerUrl = isLocal ? 'http://localhost:8001' : window.location.origin;
+    const flaskServerUrl = isLocal ? 'http://localhost:5000' : 'https://ai-dashboard.' + window.location.hostname.replace('www.', '');
+    
+    // Build URL with autoload parameter
+    let aiAppUrl = flaskServerUrl + '/canvas';
     const fullPath = djangoServerUrl + dxfUrl;
     aiAppUrl += '?autoload=' + encodeURIComponent(fullPath);
     
@@ -1063,7 +1066,7 @@ document.addEventListener("DOMContentLoaded", () => {
     
     // Open Flask AI Dashboard with autoload
     window.open(aiAppUrl, '_blank');
-    logMessage(`✅ AI Dashboard opened at http://localhost:5000/canvas`, "success");
+    logMessage(`✅ AI Dashboard opened at ${aiAppUrl}`, "success");
     logMessage("📎 DXF file will auto-load in canvas editor", "success");
     
     generateAiDashboardBtn.disabled = false;
@@ -1088,9 +1091,12 @@ document.addEventListener("DOMContentLoaded", () => {
       optionCard.className = 'dxf-option';
       
       // Create preview iframe using dedicated preview page (no UI, just canvas)
-      const djangoServerUrl = 'http://localhost:8001';
+      // Detect environment and build appropriate URLs
+      const isLocal = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
+      const djangoServerUrl = isLocal ? 'http://localhost:8001' : window.location.origin;
+      const flaskServerUrl = isLocal ? 'http://localhost:5000' : 'https://ai-dashboard.' + window.location.hostname.replace('www.', '');
       const fullPath = djangoServerUrl + file.dxf_url;
-      const previewUrl = `http://localhost:5000/canvas-preview?autoload=${encodeURIComponent(fullPath)}`;
+      const previewUrl = `${flaskServerUrl}/canvas-preview?autoload=${encodeURIComponent(fullPath)}`;
       
       optionCard.innerHTML = `
         <div class="dxf-option-preview">

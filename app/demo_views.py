@@ -3,6 +3,7 @@ from django.http import JsonResponse
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_http_methods
 import json
+import os
 
 def demo_page(request):
     """Serve the AI Project Demo frontend"""
@@ -21,7 +22,8 @@ def demo_projects_api(request):
         'Kolanchery version 3',
         'Bedigeri ground floor',
         'project 1',
-        'pizza hut'
+        'pizza hut',
+        'Bedigeri'
 
     ]
     
@@ -87,8 +89,9 @@ def demo_process_api(request):
             except ProjectFile.DoesNotExist:
                 return JsonResponse({'error': 'Project file not found'}, status=404)
         
-        # Call the internal process API (same server, port 8000)
-        process_url = f"http://localhost:8001/api/app1/process-floorplan/{file_id}/"
+        # Call the internal process API - use environment variable or build from request
+        django_url = os.getenv('DJANGO_SERVER_URL', request.build_absolute_uri('/').rstrip('/'))
+        process_url = f"{django_url}/api/app1/process-floorplan/{file_id}/"
         
         response = requests.post(process_url, headers={
             'Content-Type': 'application/json',

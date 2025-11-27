@@ -23,11 +23,15 @@ from werkzeug.utils import secure_filename
 import ezdxf
 from enhanced_dxf_to_json import dxf_to_json, json_to_dxf
 from ai_fixture_mover import AIFixtureMover
+from dotenv import load_dotenv
+
+# Load environment variables
+load_dotenv()
 
 # Initialize Flask app
 app = Flask(__name__)
 CORS(app)  # Enable CORS for all routes
-app.config['SECRET_KEY'] = 'your-secret-key-change-in-production'
+app.config['SECRET_KEY'] = os.getenv('FLASK_SECRET_KEY', 'dev-secret-key-change-in-production')
 app.config['UPLOAD_FOLDER'] = 'uploads'
 app.config['OUTPUT_FOLDER'] = 'outputs'
 app.config['MAX_CONTENT_LENGTH'] = 50 * 1024 * 1024  # 50MB max file size
@@ -41,7 +45,9 @@ os.makedirs(app.config['OUTPUT_FOLDER'], exist_ok=True)
 session_storage = {}
 
 # Gemini AI configuration
-GEMINI_API_KEY = "AIzaSyDYivSaB99eiXW__eYF_WprJsa8qCZGQ2M"
+GEMINI_API_KEY = os.getenv('GEMINI_API_KEY')
+if not GEMINI_API_KEY:
+    print("⚠️  WARNING: GEMINI_API_KEY not found in environment variables")
 
 
 @app.route('/')
@@ -2136,4 +2142,6 @@ Features:
 Press Ctrl+C to stop the server
 """)
     
-    app.run(debug=True, host='0.0.0.0', port=5000)
+    # Use environment variable for debug mode
+    debug_mode = os.getenv('DEBUG', 'False').lower() == 'true'
+    app.run(debug=debug_mode, host='0.0.0.0', port=5000)

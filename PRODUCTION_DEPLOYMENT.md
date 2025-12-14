@@ -42,7 +42,21 @@ FLASK_SERVER_URL=https://ai-dashboard.your-domain.com
 CORS_ALLOWED_ORIGINS=https://your-domain.com,https://www.your-domain.com
 ```
 
-### Step 3: Verify Deployment Readiness
+### Step 3: Verify Database Connection
+```bash
+# Check PostgreSQL is running
+pg_isready
+
+# Verify database settings
+python manage.py check --database default
+
+# Check current database
+python -c "from django.conf import settings; print(f'Database: {settings.DATABASES[\"default\"][\"ENGINE\"]}')"
+```
+
+**Expected output:** PostgreSQL accepting connections, no issues.
+
+### Step 4: Verify Deployment Readiness
 ```bash
 python manage.py check --deploy
 ```
